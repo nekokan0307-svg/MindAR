@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0d1524">
+  <title>Wings of Freedom AR</title>
+  <script src="https://aframe.io/releases/1.6.0/aframe.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-image-aframe.prod.js"></script>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: #0d1524;
+      color: #f5f8ff;
+      font: 1rem/1.5 system-ui, sans-serif;
+    }
+    #viewport { position: fixed; inset: 0; overflow: hidden; }
+    #hud {
+      position: fixed;
+      z-index: 10;
+      inset-inline: 0;
+      bottom: 0;
+      padding: 16px 16px max(16px, env(safe-area-inset-bottom));
+      pointer-events: none;
+    }
+    .panel {
+      max-width: 420px;
+      margin: auto;
+      padding: 16px 20px;
+      border: 1px solid #354158;
+      border-radius: 18px;
+      background: #101a2bf5;
+      pointer-events: auto;
+    }
+    h1 { margin: 0; font-size: 1.25rem; }
+    p { margin: 4px 0 0; color: #d3def1; }
+    button {
+      margin-top: 12px;
+      min-height: 48px;
+      width: 100%;
+      border: 0;
+      border-radius: 10px;
+      background: #c4dbff;
+      color: #101a2b;
+      font: inherit;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    button:disabled { opacity: .65; cursor: wait; }
+    button:focus-visible { outline: 3px solid white; outline-offset: 3px; }
+  </style>
+</head>
+<body>
+  <div id="viewport">
+    <a-scene embedded
+      mindar-image="imageTargetSrc: ./targets.mind; autoStart: false; uiLoading: no; uiScanning: no; uiError: no"
+      color-space="sRGB"
+      renderer="colorManagement: true; alpha: true; antialias: true"
+      vr-mode-ui="enabled: false"
+      device-orientation-permission-ui="enabled: false">
+      <a-camera position="0 0 0" look-controls="enabled: false"></a-camera>
+      <a-entity light="type: ambient; intensity: 1.1"></a-entity>
+      <a-entity light="type: directional; intensity: 1.4" position="1 2 3"></a-entity>
+      <a-entity id="marker" mindar-image-target="targetIndex: 0">
+        <!-- Rotate the model's up axis toward the normal of the image surface. -->
+        <a-gltf-model id="model" src="./wings_of_freedom-star-3056.glb"
+          position="0 0 0.01" rotation="90 0 0" scale="0.58 0.58 0.58"></a-gltf-model>
+      </a-entity>
+    </a-scene>
+  </div>
+  <main id="hud">
+    <div class="panel">
+      <h1>Wings of Freedom</h1>
+      <p id="status" role="status">Start the camera, then point it at your marker image.</p>
+      <button id="start" disabled>Start camera</button>
+    </div>
+  </main>
+  <script>
+    const scene = document.querySelector('a-scene');
+    const marker = document.querySelector('#marker');
+    const model = document.querySelector('#model');
+    const status = document.querySelector('#status');
+    const start = document.querySelector('#start');
+    let modelReady = false;
+    let tracking = false;
+    let failed = false;
+
+    function showTrackingStatus() {
+      if (failed) return;
+      status.textContent = tracking
+        ? (modelReady ? 'Marker detected.' : 'Marker detected. Loading the 3D model…')
+        : 'Point your camera at the marker image.';
+    }
+
+    function fail(message) {
+      failed = true;
+      status.textContent = message;
+      start.hidden = true;
+    }
+
+    if (!window.AFRAME?.components['mindar-image']) {
+      fail('AR libraries could not load. Check your internet connection and reload.');
+    } else if (!window.isSecureContext || location.protocol === 'file:') {
+      fail('Open this page from an HTTPS website to use your phone camera.');
+    } else if (!navigator.mediaDevices?.getUserMedia) {
+      fail('Camera access is unavailable. Try opening the page in Safari or Chrome.');
+    } else {
+      if (scene.hasLoaded) start.disabled = false;
+      else scene.addEventListener('loaded', () => { start.disabled = false; }, { once: true });
+      start.addEventListener('click', async () => {
+        start.disabled = true;
+        status.textContent = 'Starting camera… Allow camera access when prompted.';
+        try {
+          await scene.systems['mindar-image-system'].start();
+        } catch {
+          fail('AR could not start. Check camera access and reload the page.');
+        }
+      });
+      scene.addEventListener('arReady', () => {
+        start.hidden = true;
+        showTrackingStatus();
+      });
+      scene.addEventListener('arError', () => {
+        fail('Camera or tracking failed to start. Check camera permission and reload.');
+      });
+      marker.addEventListener('targetFound', () => {
+        tracking = true;
+        showTrackingStatus();
+      });
+      marker.addEventListener('targetLost', () => {
+        tracking = false;
+        showTrackingStatus();
+      });
+      model.addEventListener('model-loaded', () => {
+        modelReady = true;
+        if (tracking) showTrackingStatus();
+      });
+      model.addEventListener('model-error', () => {
+        fail('The 3D model could not load. Check that the GLB is beside index.html.');
+      });
+    }
+  </script>
+</body>
+</html>
